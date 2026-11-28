@@ -822,7 +822,7 @@
       const res = await post("/api/eval", {
         fen, engine: $("engineSelect").value,
         depth: elo ? 8 : Math.min(10, preset.depth), movetime: elo ? 350 : 500,
-        multipv: 3, elo,
+        multipv: 2, elo,
       });
       if (!res.lines || !res.lines.length || !res.lines[0].pv.length) return;
       const uci = res.lines[0].pv[0];
@@ -869,7 +869,7 @@
     const preset = DEPTHS[$("depthSelect").value] || DEPTHS.balanced;
     const res = await post("/api/eval", {
       fen, engine: $("engineSelect").value,
-      depth: Math.min(10, preset.depth), movetime: 400, multipv: 3,
+      depth: Math.min(10, preset.depth), movetime: 400, multipv: 2,
     });
     return res.lines || [];
   }
@@ -1011,7 +1011,7 @@
       const movetime = [350, 700, 1400, 2800][Math.min(cycle, 3)];
       const engine = $("engineSelect").value || "stockfish";
       try {
-        const res = await post("/api/eval", { fen, engine, depth: 20, movetime, multipv: 3 });
+        const res = await post("/api/eval", { fen, engine, depth: 20, movetime, multipv: 2 });
         if (!liveActive() || currentFen() !== fen) continue; // stale � drop it
         if (res.lines && res.lines.length) {
           state.live = { fen, lines: res.lines, engine: res.engine, depth: res.lines[0].depth, cycle: cycle + 1 };
@@ -1790,7 +1790,7 @@
     $("serverStatus").classList.add("busy");
     try {
       const { jobId, jobKey } = await post("/api/review", {
-        pgn, engine, depth: preset.depth, movetime: preset.movetime, multipv: 3,
+        pgn, engine, depth: preset.depth, movetime: preset.movetime, multipv: 2,
       });
       // remembered so a refresh mid-review can reattach to the same job
       state.jobKey = jobKey || "";
