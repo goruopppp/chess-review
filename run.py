@@ -22,7 +22,6 @@ def _has_stockfish():
 
 if not _has_stockfish():
     ENGINES_DIR.mkdir(parents=True, exist_ok=True)
-    # try apt-get (Debian/Ubuntu based hosts like Render)
     if os.name != "nt":
         try:
             subprocess.run(["apt-get", "update", "-qq"], check=False, timeout=120)
