@@ -188,7 +188,7 @@
         accStore("", null);
         accPaintAccount();
       }
-      if (!r.ok) throw new Error(data.error || r.statusText);
+      if (!r.ok) throw new Error(data.error || r.statusText || ("HTTP " + r.status));
       return data;
     } finally { clearTimeout(t); }
   }
