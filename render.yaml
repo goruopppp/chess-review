@@ -1,9 +1,0 @@
-services:
-  - type: web
-    name: chess-review
-    env: python
-    buildCommand: pip install -r requirements.txt && (apt-get update -qq && apt-get install -y --no-install-recommends stockfish && mkdir -p engines && cp $(find /usr -name stockfish -type f | head -n 1) engines/stockfish && chmod +x engines/stockfish) || true
-    startCommand: python run.py
-    envVars:
-      - key: HOST
-        value: 0.0.0.0
