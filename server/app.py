@@ -889,20 +889,23 @@ def api_perf_import_review():
 @app.get("/api/perf/overall")
 def api_perf_overall():
     from server import perfdb
-    return jsonify(perfdb.overall(_uid()))
+    speed = (request.args.get("speed") or "all").strip().lower()
+    return jsonify(perfdb.overall(_uid(), speed=speed))
 
 
 @app.get("/api/perf/openings")
 def api_perf_openings():
     from server import perfdb
-    return jsonify(perfdb.openings_report(_uid()))
+    speed = (request.args.get("speed") or "all").strip().lower()
+    return jsonify(perfdb.openings_report(_uid(), speed=speed))
 
 
 @app.get("/api/perf/weaknesses")
 def api_perf_weaknesses():
     from server import perfdb
+    speed = (request.args.get("speed") or "all").strip().lower()
     try:
-        return jsonify(perfdb.weaknesses(_uid()))
+        return jsonify(perfdb.weaknesses(_uid(), speed=speed))
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
@@ -911,8 +914,9 @@ def api_perf_weaknesses():
 @app.get("/api/perf/recommendations")
 def api_perf_recommendations():
     from server import perfdb
+    speed = (request.args.get("speed") or "all").strip().lower()
     try:
-        return jsonify(perfdb.recommendations(_uid()))
+        return jsonify(perfdb.recommendations(_uid(), speed=speed))
     except Exception as e:
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
@@ -921,15 +925,17 @@ def api_perf_recommendations():
 @app.get("/api/perf/timeline")
 def api_perf_timeline():
     from server import perfdb
-    return jsonify(perfdb.timeline(_uid()))
+    speed = (request.args.get("speed") or "all").strip().lower()
+    return jsonify(perfdb.timeline(_uid(), speed=speed))
 
 
 @app.get("/api/perf/games")
 def api_perf_games():
     from server import perfdb
     limit = max(1, min(500, int(request.args.get("limit") or 100)))
+    speed = (request.args.get("speed") or "all").strip().lower()
     uid = _uid()
-    return jsonify({"games": perfdb.list_games(limit, uid), "total": perfdb.games_total(uid)})
+    return jsonify({"games": perfdb.list_games(limit, uid, speed=speed), "total": perfdb.games_total(uid, speed=speed)})
 
 
 @app.get("/api/perf/metrics")
@@ -939,7 +945,8 @@ def api_perf_metrics():
     color = (request.args.get("color") or "white").strip().lower()
     if color not in ("white", "black"):
         color = "white"
-    return jsonify(perfdb.metrics(color, _uid()))
+    speed = (request.args.get("speed") or "all").strip().lower()
+    return jsonify(perfdb.metrics(color, _uid(), speed=speed))
 
 
 @app.get("/api/perf/series")
@@ -949,7 +956,8 @@ def api_perf_series():
     color = (request.args.get("color") or "white").strip().lower()
     if color not in ("white", "black"):
         color = "white"
-    return jsonify(perfdb.skill_series(color, _uid()))
+    speed = (request.args.get("speed") or "all").strip().lower()
+    return jsonify(perfdb.skill_series(color, _uid(), speed=speed))
 
 
 @app.get("/api/perf/position")
