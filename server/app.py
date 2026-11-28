@@ -436,7 +436,7 @@ def static_files(filename):
 
 @app.get("/api/engines")
 def api_engines():
-    return jsonify({"engines": manager.list()})
+    return jsonify({"engines": manager.list(), "limits": manager.limits()})
 
 
 @app.post("/api/settings")
@@ -447,10 +447,13 @@ def api_settings():
     if not security.limiter.allow("settings:" + ip, 20, 300):
         return _rate("settings:" + ip, 20, 300)
     data = request.get_json(force=True, silent=True) or {}
-    threads = max(1, min(4, int(data.get("threads", 1))))
-    hash_mb = max(16, min(512, int(data.get("hash", 256))))
-    manager.set_defaults(threads, hash_mb)
-    return jsonify({"ok": True, "threads": threads, "hash": hash_mb})
+    try:
+        threads = int(data.get("threads", 1))
+        hash_mb = int(data.get("hash", 256))
+    except (TypeError, ValueError):
+        return jsonify({"error": "threads and hash must be numbers"}), 400
+    res = manager.set_defaults(threads, hash_mb)
+    return jsonify({"ok": True, "threads": res["threads"], "hash": res["hash"]})
 
 
 @app.post("/api/review")
