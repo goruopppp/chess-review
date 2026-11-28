@@ -517,23 +517,34 @@ def _row(conn, gid):
 
 
 @_cached
-def list_games(limit=100, user_id=""):
+def list_games(limit=100, user_id="", speed="all"):
     with _lock:
         conn = _connect()
-        rows = conn.execute(
-            "SELECT id, fen, white, black, white_elo, black_elo,"
-            " result, date, date_ts, time_control, tc_bucket, opening, eco,"
-            " ply_count, source, reviewed FROM games"
-            " WHERE user_id = ?"
-            " ORDER BY date_ts DESC, created_at DESC LIMIT ?", (user_id, int(limit))).fetchall()
+        if speed and speed != "all":
+            rows = conn.execute(
+                "SELECT id, fen, white, black, white_elo, black_elo,"
+                " result, date, date_ts, time_control, tc_bucket, opening, eco,"
+                " ply_count, source, reviewed FROM games"
+                " WHERE user_id = ? AND tc_bucket = ?"
+                " ORDER BY date_ts DESC, created_at DESC LIMIT ?", (user_id, speed, int(limit))).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, fen, white, black, white_elo, black_elo,"
+                " result, date, date_ts, time_control, tc_bucket, opening, eco,"
+                " ply_count, source, reviewed FROM games"
+                " WHERE user_id = ?"
+                " ORDER BY date_ts DESC, created_at DESC LIMIT ?", (user_id, int(limit))).fetchall()
     return [_row(None, r) for r in rows]
 
 
 @_cached
-def games_total(user_id=""):
+def games_total(user_id="", speed="all"):
     """Real games count for the Lab list header ('N shown of M imported')."""
     with _lock:
         conn = _connect()
+        if speed and speed != "all":
+            return conn.execute("SELECT COUNT(*) FROM games WHERE user_id = ? AND tc_bucket = ?",
+                                (user_id, speed)).fetchone()[0]
         return conn.execute("SELECT COUNT(*) FROM games WHERE user_id = ?",
                             (user_id,)).fetchone()[0]
 
@@ -584,7 +595,7 @@ def _consistency_score(sd):
 
 
 @_cached
-def metrics(color="white", user_id=""):
+def metrics(color="white", user_id="", speed="all"):
     """Per-side behavior metrics over all reviewed games (aimchess-style stats)."""
     me = "white" if (color or "white").lower() != "black" else "black"
     opp = "black" if me == "white" else "white"
@@ -598,10 +609,12 @@ def metrics(color="white", user_id=""):
     with _lock:
         conn = _connect()
         rows = conn.execute(
-            "SELECT g.result, r.moves_json, r.white_acc, r.black_acc FROM games g"
+            "SELECT g.result, g.tc_bucket, r.moves_json, r.white_acc, r.black_acc FROM games g"
             " JOIN reviews r ON r.game_id = g.id WHERE g.user_id = ?",
             (user_id,)).fetchall()
-    for result, mvj, wacc, bacc in rows:
+    if speed and speed != "all":
+        rows = [r for r in rows if (r[1] or "") == speed]
+    for result, _tc, mvj, wacc, bacc in rows:
         games_count += 1
         try:
             mvs = json.loads(mvj or "[]")
@@ -641,9 +654,9 @@ def metrics(color="white", user_id=""):
             if ts_b is not None:
                 cap_rng["tpmN"] += 1
                 cap_rng["tpmSum"] += ts_b
-    wins = sum(1 for result, _mvj, _w, _b in rows
+    wins = sum(1 for result, _tc, _mvj, _w, _b in rows
                if result == ("1-0" if me == "white" else "0-1"))
-    losses = sum(1 for result, _mvj, _w, _b in rows
+    losses = sum(1 for result, _tc, _mvj, _w, _b in rows
                  if result == ("0-1" if me == "white" else "1-0"))
     draws = games_count - wins - losses
     decided = wins + losses + draws
@@ -719,7 +732,7 @@ def metrics(color="white", user_id=""):
 
 
 @_cached
-def skill_series(color="white", user_id=""):
+def skill_series(color="white", user_id="", speed="all"):
     """Per-game skill series for the Lab tiles (aimchess-style line charts).
 
     Each skill is one value per reviewed game (date-sorted), so the tiles draw
@@ -738,11 +751,13 @@ def skill_series(color="white", user_id=""):
     with _lock:
         conn = _connect()
         rows = conn.execute(
-            "SELECT g.date_ts, g.date, g.result, r.phase_json, r.moves_json,"
+            "SELECT g.date_ts, g.date, g.result, g.tc_bucket, r.phase_json, r.moves_json,"
             " r.white_acc, r.black_acc FROM games g JOIN reviews r ON r.game_id = g.id"
             " WHERE g.user_id = ?"
             " GROUP BY g.id ORDER BY g.date_ts, g.created_at", (user_id,)).fetchall()
-    for date_ts, date, result, pjk, mvj, wacc, bacc in rows:
+    if speed and speed != "all":
+        rows = [r for r in rows if (r[3] or "") == speed]
+    for date_ts, date, result, _tc, pjk, mvj, wacc, bacc in rows:
         wdl["total"] += 1
         if result == win_key:
             wdl["wins"] += 1
@@ -797,43 +812,77 @@ def skill_series(color="white", user_id=""):
 
 
 @_cached
-def overall(user_id=""):
+def overall(user_id="", speed="all"):
     with _lock:
         conn = _connect()
-        total = conn.execute("SELECT COUNT(*) FROM games WHERE user_id = ?", (user_id,)).fetchone()[0]
-        wl = conn.execute("SELECT result, COUNT(*) FROM games WHERE user_id = ? GROUP BY result",
-                          (user_id,)).fetchall()
+        if speed and speed != "all":
+            total = conn.execute("SELECT COUNT(*) FROM games WHERE user_id = ? AND tc_bucket = ?", (user_id, speed)).fetchone()[0]
+            wl = conn.execute("SELECT result, COUNT(*) FROM games WHERE user_id = ? AND tc_bucket = ? GROUP BY result",
+                              (user_id, speed)).fetchall()
+        else:
+            total = conn.execute("SELECT COUNT(*) FROM games WHERE user_id = ?", (user_id,)).fetchone()[0]
+            wl = conn.execute("SELECT result, COUNT(*) FROM games WHERE user_id = ? GROUP BY result",
+                              (user_id,)).fetchall()
         by_color = dict(wl)
-        tc = conn.execute(
-            "SELECT tc_bucket, result, COUNT(*) FROM games WHERE user_id = ?"
-            " AND tc_bucket != 'unknown'"
-            " GROUP BY tc_bucket, result", (user_id,)).fetchall()
-        monthly = conn.execute(
-            "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
-            " SUM(CASE WHEN result = '1-0' THEN 1 ELSE 0 END),"
-            " SUM(CASE WHEN result = '0-1' THEN 1 ELSE 0 END),"
-            " SUM(CASE WHEN result = '1/2-1/2' THEN 1 ELSE 0 END)"
-            " FROM games WHERE user_id = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
-            (user_id,)).fetchall()
-        rating_pool = conn.execute(
-            "SELECT AVG(CASE WHEN white_elo IS NOT NULL AND black_elo IS NOT NULL"
-            " THEN (white_elo + black_elo) / 2.0 END) FROM games WHERE user_id = ?",
-            (user_id,)).fetchone()[0]
-        avg_ply = conn.execute("SELECT AVG(ply_count) FROM games WHERE user_id = ?",
-                               (user_id,)).fetchone()[0]
-        openings = conn.execute(
-            "SELECT opening, result, COUNT(*) FROM games WHERE user_id = ? GROUP BY opening, result",
-            (user_id,)).fetchall()
-        acc = conn.execute(
-            "SELECT AVG(white_acc), AVG(black_acc), AVG(white_acpl), AVG(black_acpl),"
-            " SUM(blunders), SUM(mistakes), SUM(inaccuracies), SUM(misses),"
-            " SUM(brilliant), SUM(great) FROM reviews WHERE user_id = ?",
-            (user_id,)).fetchone()
-        reviewed_count = conn.execute("SELECT COUNT(*) FROM reviews WHERE user_id = ?",
-                                      (user_id,)).fetchone()[0]
-        phase_rows = conn.execute(
-            "SELECT r.phase_json FROM games g JOIN reviews r ON r.game_id = g.id"
-            " WHERE g.user_id = ?", (user_id,)).fetchall()
+        if speed and speed != "all":
+            tc = conn.execute(
+                "SELECT tc_bucket, result, COUNT(*) FROM games WHERE user_id = ? AND tc_bucket = ?"
+                " GROUP BY tc_bucket, result", (user_id, speed)).fetchall()
+            monthly = conn.execute(
+                "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
+                " SUM(CASE WHEN result = '1-0' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result = '0-1' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result = '1/2-1/2' THEN 1 ELSE 0 END)"
+                " FROM games WHERE user_id = ? AND tc_bucket = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id, speed)).fetchall()
+            rating_pool = conn.execute(
+                "SELECT AVG(CASE WHEN white_elo IS NOT NULL AND black_elo IS NOT NULL"
+                " THEN (white_elo + black_elo) / 2.0 END) FROM games WHERE user_id = ? AND tc_bucket = ?",
+                (user_id, speed)).fetchone()[0]
+            avg_ply = conn.execute("SELECT AVG(ply_count) FROM games WHERE user_id = ? AND tc_bucket = ?",
+                                   (user_id, speed)).fetchone()[0]
+            openings = conn.execute(
+                "SELECT opening, result, COUNT(*) FROM games WHERE user_id = ? AND tc_bucket = ? GROUP BY opening, result",
+                (user_id, speed)).fetchall()
+            acc = conn.execute(
+                "SELECT AVG(r.white_acc), AVG(r.black_acc), AVG(r.white_acpl), AVG(r.black_acpl),"
+                " SUM(r.blunders), SUM(r.mistakes), SUM(r.inaccuracies), SUM(r.misses),"
+                " SUM(r.brilliant), SUM(r.great) FROM reviews r JOIN games g ON g.id = r.game_id"
+                " WHERE g.user_id = ? AND g.tc_bucket = ?", (user_id, speed)).fetchone()
+            reviewed_count = conn.execute(
+                "SELECT COUNT(*) FROM reviews r JOIN games g ON g.id = r.game_id"
+                " WHERE g.user_id = ? AND g.tc_bucket = ?", (user_id, speed)).fetchone()[0]
+            phase_rows = conn.execute(
+                "SELECT r.phase_json FROM games g JOIN reviews r ON r.game_id = g.id"
+                " WHERE g.user_id = ? AND g.tc_bucket = ?", (user_id, speed)).fetchall()
+        else:
+            tc = conn.execute(
+                "SELECT tc_bucket, result, COUNT(*) FROM games WHERE user_id = ?"
+                " AND tc_bucket != 'unknown'"
+                " GROUP BY tc_bucket, result", (user_id,)).fetchall()
+            monthly = conn.execute(
+                "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
+                " SUM(CASE WHEN result = '1-0' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result = '0-1' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result = '1/2-1/2' THEN 1 ELSE 0 END)"
+                " FROM games WHERE user_id = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id,)).fetchall()
+            rating_pool = conn.execute(
+                "SELECT AVG(CASE WHEN white_elo IS NOT NULL AND black_elo IS NOT NULL"
+                " THEN (white_elo + black_elo) / 2.0 END) FROM games WHERE user_id = ?", (user_id,)).fetchone()[0]
+            avg_ply = conn.execute("SELECT AVG(ply_count) FROM games WHERE user_id = ?", (user_id,)).fetchone()[0]
+            openings = conn.execute(
+                "SELECT opening, result, COUNT(*) FROM games WHERE user_id = ? GROUP BY opening, result",
+                (user_id,)).fetchall()
+            acc = conn.execute(
+                "SELECT AVG(white_acc), AVG(black_acc), AVG(white_acpl), AVG(black_acpl),"
+                " SUM(blunders), SUM(mistakes), SUM(inaccuracies), SUM(misses),"
+                " SUM(brilliant), SUM(great) FROM reviews WHERE user_id = ?", (user_id,)).fetchone()
+            reviewed_count = conn.execute("SELECT COUNT(*) FROM reviews WHERE user_id = ?",
+                                          (user_id,)).fetchone()[0]
+            phase_rows = conn.execute(
+                "SELECT r.phase_json FROM games g JOIN reviews r ON r.game_id = g.id"
+                " WHERE g.user_id = ?", (user_id,)).fetchall()
 
         def _avg_ph(name):
             vals = []
@@ -1027,25 +1076,32 @@ def _reviews_only_count(user_id=""):
 
 
 @_cached
-def weaknesses(user_id=""):
+def weaknesses(user_id="", speed="all"):
     """Rule-based weakness fingerprint. Each rule fires on REAL rows; severity &
     confidence derive from raw counts with explicit thresholds."""
     findings = []
     with _lock:
         conn = _connect()
-        rev_count = conn.execute("SELECT COUNT(*) FROM reviews WHERE user_id = ?",
-                                 (user_id,)).fetchone()[0]
+        if speed and speed != "all":
+            rev_count = conn.execute(
+                "SELECT COUNT(*) FROM reviews r JOIN games g ON g.id = r.game_id"
+                " WHERE g.user_id = ? AND g.tc_bucket = ?", (user_id, speed)).fetchone()[0]
+        else:
+            rev_count = conn.execute("SELECT COUNT(*) FROM reviews WHERE user_id = ?",
+                                     (user_id,)).fetchone()[0]
         if rev_count == 0:
             return {"reviewedGames": 0, "weaknesses": [], "note": "No reviewed games yet — review some games to unlock weakness analysis."}
 
-        def aggregate(sql):
-            return conn.execute(sql, (user_id,)).fetchall()
+        def aggregate(sql, params=(user_id,)):
+            return conn.execute(sql, params).fetchall()
 
         # ---- rule 1: misses (had a winning chance and failed to convert)
         miss_rows = aggregate(
             "SELECT g.id, g.white, g.black, g.result, g.date, g.ply_count "
             "FROM games g JOIN reviews r ON r.game_id = g.id "
-            "WHERE g.user_id = ? AND r.misses > 0 ORDER BY g.date_ts DESC")
+            "WHERE g.user_id = ?" + (" AND g.tc_bucket = ?" if speed and speed != "all" else "") +
+            " AND r.misses > 0 ORDER BY g.date_ts DESC",
+            (user_id, speed) if (speed and speed != "all") else (user_id,))
         if miss_rows:
             n = len(miss_rows)
             conf = "high" if n >= 5 else ("medium" if n >= 2 else "low")
@@ -1063,7 +1119,8 @@ def weaknesses(user_id=""):
         try:
             for row in conn.execute(
                 "SELECT g.id, r.moves_json FROM games g JOIN reviews r ON r.game_id = g.id"
-                " WHERE g.user_id = ?", (user_id,)):
+                " WHERE g.user_id = ?" + (" AND g.tc_bucket = ?" if speed and speed != "all" else ""),
+                (user_id, speed) if (speed and speed != "all") else (user_id,)):
                 mid, mvj = row
                 try:
                     mvs = json.loads(mvj or "[]")
@@ -1090,7 +1147,9 @@ def weaknesses(user_id=""):
         # ---- rule 3: time-pressure mistakes
         time_err = aggregate(
             "SELECT t.time_json FROM games g JOIN reviews t ON t.game_id = g.id"
-            " WHERE g.user_id = ? AND t.time_json IS NOT NULL AND t.time_json != '{}'")
+            " WHERE g.user_id = ?" + (" AND g.tc_bucket = ?" if speed and speed != "all" else "") +
+            " AND t.time_json IS NOT NULL AND t.time_json != '{}'",
+            (user_id, speed) if (speed and speed != "all") else (user_id,))
         time_errs = 0
         for (tj,) in time_err:
             try:
@@ -1112,7 +1171,8 @@ def weaknesses(user_id=""):
         # ---- rule 4: phase leak (opening/mid/end accuracy diff)
         phase_rows = aggregate(
             "SELECT g.id, r.phase_json FROM games g JOIN reviews r ON r.game_id = g.id"
-            " WHERE g.user_id = ?")
+            " WHERE g.user_id = ?" + (" AND g.tc_bucket = ?" if speed and speed != "all" else ""),
+            (user_id, speed) if (speed and speed != "all") else (user_id,))
         phase_acc = {"opening": [], "middlegame": [], "endgame": []}
         phase_ids = {"opening": [], "middlegame": [], "endgame": []}
         for gid, pj in phase_rows:
@@ -1209,8 +1269,8 @@ def weaknesses(user_id=""):
 
 
 @_cached
-def recommendations(user_id=""):
-    w = weaknesses(user_id)
+def recommendations(user_id="", speed="all"):
+    w = weaknesses(user_id, speed=speed)
     findings = w.get("weaknesses", [])
     recs = []
     severity_rank = {"high": 2, "medium": 1, "low": 0}
@@ -1294,23 +1354,39 @@ def recommendations(user_id=""):
 
 
 @_cached
-def timeline(user_id=""):
+def timeline(user_id="", speed="all"):
     with _lock:
         conn = _connect()
-        monthly = conn.execute(
-            "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
-            " SUM(CASE WHEN result='1-0' THEN 1 ELSE 0 END),"
-            " SUM(CASE WHEN result='0-1' THEN 1 ELSE 0 END),"
-            " SUM(CASE WHEN result='1/2-1/2' THEN 1 ELSE 0 END)"
-            " FROM games WHERE user_id = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
-            (user_id,)).fetchall()
-        monthly_acc = conn.execute(
-            "SELECT strftime('%Y-%m', g.date_ts, 'unixepoch'),"
-            " AVG(CASE WHEN g.reviewed = 1 THEN r.white_acc END),"
-            " AVG(CASE WHEN g.reviewed = 1 THEN r.black_acc END)"
-            " FROM games g LEFT JOIN reviews r ON r.game_id = g.id"
-            " WHERE g.user_id = ? AND g.date_ts > 0 GROUP BY 1 ORDER BY 1",
-            (user_id,)).fetchall()
+        if speed and speed != "all":
+            monthly = conn.execute(
+                "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
+                " SUM(CASE WHEN result='1-0' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result='0-1' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result='1/2-1/2' THEN 1 ELSE 0 END)"
+                " FROM games WHERE user_id = ? AND tc_bucket = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id, speed)).fetchall()
+            monthly_acc = conn.execute(
+                "SELECT strftime('%Y-%m', g.date_ts, 'unixepoch'),"
+                " AVG(CASE WHEN g.reviewed = 1 THEN r.white_acc END),"
+                " AVG(CASE WHEN g.reviewed = 1 THEN r.black_acc END)"
+                " FROM games g LEFT JOIN reviews r ON r.game_id = g.id"
+                " WHERE g.user_id = ? AND g.tc_bucket = ? AND g.date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id, speed)).fetchall()
+        else:
+            monthly = conn.execute(
+                "SELECT strftime('%Y-%m', date_ts, 'unixepoch'), COUNT(*),"
+                " SUM(CASE WHEN result='1-0' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result='0-1' THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN result='1/2-1/2' THEN 1 ELSE 0 END)"
+                " FROM games WHERE user_id = ? AND date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id,)).fetchall()
+            monthly_acc = conn.execute(
+                "SELECT strftime('%Y-%m', g.date_ts, 'unixepoch'),"
+                " AVG(CASE WHEN g.reviewed = 1 THEN r.white_acc END),"
+                " AVG(CASE WHEN g.reviewed = 1 THEN r.black_acc END)"
+                " FROM games g LEFT JOIN reviews r ON r.game_id = g.id"
+                " WHERE g.user_id = ? AND g.date_ts > 0 GROUP BY 1 ORDER BY 1",
+                (user_id,)).fetchall()
     acc_map = {m: (aw, ab) for m, aw, ab in monthly_acc}
     points = []
     for m, n, w, l, d in monthly:
@@ -1326,15 +1402,21 @@ def timeline(user_id=""):
 
 
 @_cached
-def openings_report(user_id=""):
+def openings_report(user_id="", speed="all"):
     with _lock:
         conn = _connect()
-        rows = conn.execute(
-            "SELECT eco, opening, white, black, result, date_ts"
-            " FROM games WHERE user_id = ? AND (opening != '' OR eco != '')",
-            (user_id,)).fetchall()
+        if speed and speed != "all":
+            rows = conn.execute(
+                "SELECT eco, opening, white, black, result, date_ts, tc_bucket"
+                " FROM games WHERE user_id = ? AND tc_bucket = ? AND (opening != '' OR eco != '')",
+                (user_id, speed)).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT eco, opening, white, black, result, date_ts, tc_bucket"
+                " FROM games WHERE user_id = ? AND (opening != '' OR eco != '')",
+                (user_id,)).fetchall()
     fam = {}
-    for eco, op, white, black, result, date_ts in rows:
+    for eco, op, white, black, result, date_ts, _tc in rows:
         key = (eco or "?")
         fam.setdefault(key, {"eco": eco or "", "opening": op or "Unknown",
                              "games": 0, "wins": 0, "losses": 0, "draws": 0,
