@@ -5455,24 +5455,30 @@
   };
   $("setSave").onclick = async () => {
     try {
+      localStorage.setItem("crs_threads", +$("setThreads").value || 1);
+      localStorage.setItem("crs_hash", +$("setHash").value || 128);
+    } catch (e) { /* private mode */ }
+    try {
       await post("/api/settings", { threads: +$("setThreads").value || 1, hash: +$("setHash").value || 128 });
-      try {   // persist engine settings in the browser like the Lichess token -
-              // the server only keeps them in RAM (hosted disks wipe)
-        localStorage.setItem("crs_threads", +$("setThreads").value || 1);
-        localStorage.setItem("crs_hash", +$("setHash").value || 128);
-      } catch (e) { /* private mode */ }
-      const tok = $("setLichessToken").value.trim();
-      if (tok) {
+    } catch (e) {
+      console.warn("settings sync failed:", e);
+    }
+    const tok = $("setLichessToken").value.trim();
+    if (tok) {
+      try {
         await post("/api/lichess_token", { token: tok });
         lichessTokenSave(tok);
         $("setLichessToken").value = "";
         explorerCache.clear();
         updateTokenStatus();
         toast("Lichess token saved - explorer enabled");
+      } catch (e) {
+        toast("Token save failed: " + (e.message || "network error"));
+        return;
       }
-      $("modalSettings").hidden = true;
-      toast("Settings saved");
-    } catch (e) { toast("Failed: " + e.message); }
+    }
+    $("modalSettings").hidden = true;
+    toast("Settings saved");
   };
   /* the Lichess token is owned by the browser (localStorage) and re-seeded into
      the server on every boot. Hosted copies (Render etc.) wipe their container
