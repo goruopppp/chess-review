@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     engines: [],
+    engineLimits: null,    // server-side safe caps for threads / hash (MB)
     review: null,          // full review payload
     ply: 0,                // current game ply (0..N)
     orientation: "white",
@@ -1987,6 +1988,24 @@
   }
 
   /* ---------------- engines ---------------- */
+  function applyEngineLimits(lim) {
+    if (!lim) return;
+    state.engineLimits = lim;
+    const maxHash = +lim.hash || 512;
+    const maxThreads = +lim.threads || 4;
+    const sel = $("setHash");
+    if (sel) {
+      [...sel.options].forEach((o) => {
+        const over = +o.value > maxHash;
+        o.disabled = over;
+        if (over && o.textContent.indexOf("unavailable") === -1) {
+          o.textContent = `${o.value} MB (unavailable on this server)`;
+        }
+      });
+      if (+sel.value > maxHash) sel.value = String(maxHash);
+    }
+    if (+$("setThreads").value > maxThreads) $("setThreads").value = maxThreads;
+  }
   async function loadEngines() {
     try {
       const res = await api("/api/engines");
@@ -1996,9 +2015,12 @@
       $("optEngine").innerHTML = opts;
       const sf = res.engines.find((e) => e.id === "stockfish");
       if (sf) { $("engineSelect").value = "stockfish"; $("optEngine").value = "stockfish"; }
+      if (res.limits) applyEngineLimits(res.limits);
       $("engineInfo").innerHTML = res.engines.map((e) =>
         `<div><b>${e.name}</b>${e.author ? " � " + e.author : ""} ${e.kind === "builtin" ? "(built-in)" : ""}${(e.warnings || []).length ? ' <span class="text-muted">? limited build</span>' : ""}</div>`
-      ).join("");
+      ).join("") + (res.limits
+        ? `<div class="text-muted">Instance limit: ${res.limits.threads} thread(s), ${res.limits.hash} MB hash</div>`
+        : "");
     } catch (e) { toast("Could not load engines: " + e.message); }
   }
 
@@ -5454,15 +5476,27 @@
     if (e.target === $("modalNew") && $("progressPane").hidden) hideModal();
   };
   $("setSave").onclick = async () => {
+    let th = +$("setThreads").value || 1;
+    let hs = +$("setHash").value || 128;
+    const wantTh = th, wantHs = hs;
+    let clamped = false;
     try {
-      localStorage.setItem("crs_threads", +$("setThreads").value || 1);
-      localStorage.setItem("crs_hash", +$("setHash").value || 128);
-    } catch (e) { /* private mode */ }
-    try {
-      await post("/api/settings", { threads: +$("setThreads").value || 1, hash: +$("setHash").value || 128 });
+      const res = await post("/api/settings", { threads: th, hash: hs });
+      // the server clamps to what this instance can actually afford; show and
+      // store the effective values, never the impossible request
+      th = +res.threads || th;
+      hs = +res.hash || hs;
+      clamped = th !== wantTh || hs !== wantHs;
     } catch (e) {
+      // unreachable server: keep the choice locally, apply it on a later save
       console.warn("settings sync failed:", e);
     }
+    try {
+      localStorage.setItem("crs_threads", th);
+      localStorage.setItem("crs_hash", hs);
+    } catch (e) { /* private mode */ }
+    $("setThreads").value = th;
+    $("setHash").value = hs;
     const tok = $("setLichessToken").value.trim();
     if (tok) {
       try {
@@ -5478,7 +5512,9 @@
       }
     }
     $("modalSettings").hidden = true;
-    toast("Settings saved");
+    toast(clamped
+      ? `Settings saved - this instance caps the engine at ${th} thread(s) / ${hs} MB`
+      : "Settings saved");
   };
   /* the Lichess token is owned by the browser (localStorage) and re-seeded into
      the server on every boot. Hosted copies (Render etc.) wipe their container
@@ -5508,8 +5544,10 @@
     } catch { set = false; }
     $("tokenStatus").textContent = (set || local) ? "A token is set." : "No token set.";
   }
-  /* engine threads/RAM: same treatment as the token - the server holds them
-     only in memory, so the browser owns the values and re-seeds on every boot */
+  /* engine threads/RAM: the server holds them only in memory. The browser
+     remembers the last values so the modal shows them, but it must NOT re-post
+     them on boot: an oversized hash would be allocated again on every page
+     load and OOM-kill the hosted instance. Saving in the modal applies them. */
   function restoreSettings() {
     let th = 0, hs = 0;
     try {
@@ -5518,7 +5556,6 @@
     } catch (e) { /* no storage */ }
     if (th) $("setThreads").value = th;   // the settings modal shows them too
     if (hs) $("setHash").value = hs;
-    if (th || hs) post("/api/settings", { threads: th || 1, hash: hs || 128 }).catch(() => {});
   }
   // picker helper: mark the active option and apply instantly on click
   function bindPicker(id, onPick) {
@@ -5573,7 +5610,12 @@
     $("setThreads").value = Math.max(1, (+$("setThreads").value || 1) - 1);
   };
   $("threadsPlus").onclick = () => {
-    $("setThreads").value = Math.min(8, (+$("setThreads").value || 1) + 1);
+    const max = Math.min(8, +((state.engineLimits || {}).threads) || 4);
+    $("setThreads").value = Math.min(max, (+$("setThreads").value || 1) + 1);
+  };
+  $("setThreads").onchange = () => {
+    const max = Math.min(8, +((state.engineLimits || {}).threads) || 4);
+    $("setThreads").value = Math.max(1, Math.min(max, +$("setThreads").value || 1));
   };
   /* light / dark appearance */
   const THEME_ICONS = {
