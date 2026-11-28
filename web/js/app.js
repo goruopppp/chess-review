@@ -2839,7 +2839,8 @@
 
   async function loadLabMetrics() {
     try {
-      const m = await api("/api/perf/metrics?color=" + getLabColor());
+      const sp = document.getElementById("labSpeed")?.value || "all";
+      const m = await api("/api/perf/metrics?color=" + getLabColor() + "&speed=" + encodeURIComponent(sp));
       paintLabRadar(m); paintLabMetricChips(m); paintLabRadarNote(m);
     } catch (e) {
       $("labRadar").innerHTML = "";
@@ -2850,7 +2851,8 @@
 
   async function loadLabSeries() {
     try {
-      const s = await api("/api/perf/series?color=" + getLabColor());
+      const sp = document.getElementById("labSpeed")?.value || "all";
+      const s = await api("/api/perf/series?color=" + getLabColor() + "&speed=" + encodeURIComponent(sp));
       if (s && s.skills) { labSeriesCache = s.skills; paintLabSeries(s.skills); paintLabDonut(s.wdl); }
     } catch (e) { /* keep whatever is on screen */ }
   }
@@ -2976,11 +2978,13 @@
     paintLabLoading();
     try {
       await perfSyncLibrary();   // v66: Library is the source of truth - re-attach missing reviewed games first
+      const sp = (document.getElementById("labSpeed")?.value || "all");
+      const spq = "&speed=" + encodeURIComponent(sp);
       const [w, o, r, g, m, s] = await Promise.all([
-        api("/api/perf/weaknesses"), api("/api/perf/openings"),
-        api("/api/perf/recommendations"), api("/api/perf/games?limit=30"),
-        api("/api/perf/metrics?color=" + getLabColor()),
-        api("/api/perf/series?color=" + getLabColor()),
+        api("/api/perf/weaknesses?speed=" + encodeURIComponent(sp)), api("/api/perf/openings?speed=" + encodeURIComponent(sp)),
+        api("/api/perf/recommendations?speed=" + encodeURIComponent(sp)), api("/api/perf/games?limit=30&speed=" + encodeURIComponent(sp)),
+        api("/api/perf/metrics?color=" + getLabColor() + spq),
+        api("/api/perf/series?color=" + getLabColor() + spq),
       ]);
       if (s && s.skills) { labSeriesCache = s.skills; paintLabSeries(s.skills); paintLabDonut(s.wdl); }
       paintLabWeaknesses(w); paintLabOpenings(o);
@@ -3316,6 +3320,7 @@
     e.target.value = "";
   };
   $("labRefreshBtn").onclick = refreshLab;
+  if ($("labSpeed")) $("labSpeed").onchange = refreshLab;
   /* v90 auto-sync controls */
   if ($("syncSave")) $("syncSave").onclick = () => syncSave(true);
   if ($("syncNow")) $("syncNow").onclick = syncNow;
@@ -3729,12 +3734,14 @@
   async function refreshOverview() {
     paintOvLoading();
     try {
+      const sp = document.getElementById("ovSpeed")?.value || "all";
+      const sq = "&speed=" + encodeURIComponent(sp);
       const [d, s, g, w, r] = await Promise.all([
-        api("/api/perf/overall"),
-        api("/api/perf/series?color=" + getLabColor()),
-        api("/api/perf/games?limit=30"),
-        api("/api/perf/weaknesses"),
-        api("/api/perf/recommendations"),
+        api("/api/perf/overall?speed=" + encodeURIComponent(sp)),
+        api("/api/perf/series?color=" + getLabColor() + sq),
+        api("/api/perf/games?limit=30&speed=" + encodeURIComponent(sp)),
+        api("/api/perf/weaknesses?speed=" + encodeURIComponent(sp)),
+        api("/api/perf/recommendations?speed=" + encodeURIComponent(sp)),
       ]);
       paintOvStats(d, s, w);
       paintOvDonut(s && s.wdl);
@@ -3950,6 +3957,7 @@
     b.classList.toggle("active", b.dataset.color === getLabColor());
     b.onclick = () => setOvColor(b.dataset.color);
   });
+  if ($("ovSpeed")) $("ovSpeed").onchange = refreshOverview;
   try {
     if (localStorage.getItem("crs_side_collapsed") === "1") document.body.classList.add("side-collapsed");
   } catch (e) { /* private mode */ }
