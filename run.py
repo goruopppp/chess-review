@@ -14,11 +14,33 @@ os.chdir(ROOT)
 # Ensure a Stockfish binary is available (production builds download it at
 # build/runtime; local dev already ships engines/stockfish.exe).
 ENGINES_DIR = ROOT / "engines"
+def _stockfish_version(path):
+    try:
+        import subprocess as _sp
+        out = _sp.run([str(path)], input="uci\nquit\n", capture_output=True, text=True, timeout=10)
+        for line in (out.stdout or "").splitlines():
+            if line.startswith("id name"):
+                return line[8:].strip()
+    except Exception:
+        pass
+    return None
+
 def _has_stockfish():
     if os.name == "nt":
-        return (ENGINES_DIR / "stockfish.exe").exists()
+        p = ENGINES_DIR / "stockfish.exe"
+        return p.exists()
     p = ENGINES_DIR / "stockfish"
-    return p.exists() and os.access(p, os.X_OK)
+    if not p.exists() or not os.access(p, os.X_OK):
+        return False
+    # require Stockfish 19 (or newer) — re-download stale binaries
+    v = _stockfish_version(p)
+    if v is None or "Stockfish 19" not in v:
+        try:
+            p.unlink()
+        except Exception:
+            pass
+        return False
+    return True
 
 if not _has_stockfish():
     print("stockfish binary missing - attempting download (Stockfish 19)...")
