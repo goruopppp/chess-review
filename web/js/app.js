@@ -5568,7 +5568,7 @@
   };
   function applyUiTheme() {
     let v = "light";
-    try { v = localStorage.getItem("crs_ui_theme") || "light"; } catch (e) { /* no storage */ }
+    try { v = localStorage.getItem("crs_ui_theme") || "dark"; } catch (e) { /* no storage */ }
     document.documentElement.dataset.uiTheme = v;
     const b = $("btnUiTheme");
     if (b) {
