@@ -52,41 +52,41 @@
 }
 
 :root {
-  /* dark theme (default) */
-  --bg: #0a0a0b;
-  --bg-soft: #111113;
-  --panel: #161618;
-  --panel2: #1c1c1f;
-  --inset: #0e0e10;
+  /* dark theme (default) — Spotify-inspired immersive dark */
+  --bg: #121212;
+  --bg-soft: #181818;
+  --panel: #181818;
+  --panel2: #242424;
+  --inset: #0a0a0a;
   --border: rgba(255, 255, 255, 0.06);
   --border2: rgba(255, 255, 255, 0.12);
-  --text: #f4f4f5;
-  --text-soft: #d4d4d8;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-  --accent: #0ea5e9;
-  --accent-hover: #38bdf8;
-  --accent-dim: rgba(14, 165, 233, 0.12);
-  --accent-line: rgba(14, 165, 233, 0.35);
-  --on-accent: #0b1220;
-  --green: #22c55e;
-  --green2: #16a34a;
-  --teal: #14b8a6;
-  --yellow: #eab308;
-  --orange: #f97316;
-  --red: #ef4444;
-  --pink: #ec4899;
+  --text: #ffffff;
+  --text-soft: #e0e0e0;
+  --muted: #b3b3b3;
+  --faint: #727272;
+  --accent: #ff6b35;
+  --accent-hover: #ff8255;
+  --accent-dim: rgba(255, 107, 53, 0.14);
+  --accent-line: rgba(255, 107, 53, 0.35);
+  --on-accent: #121212;
+  --green: #1db954;
+  --green2: #169c46;
+  --teal: #1ed760;
+  --yellow: #f59e0b;
+  --orange: #ff6b35;
+  --red: #e91429;
+  --pink: #e91e63;
   --brown: #a16207;
-  --blue: #3b82f6;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
-  --shadow-pop: 0 20px 56px rgba(0, 0, 0, 0.6);
-  --radius: 6px;
-  --radius-lg: 10px;
-  --r-xs: 3px;
-  --r-sm: 4px;
-  --r-md: 6px;
-  --r-lg: 10px;
-  --r-xl: 14px;
+  --blue: #2d7ff9;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 8px 40px rgba(0, 0, 0, 0.6);
+  --radius: 8px;
+  --radius-lg: 12px;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
   --r-pill: 999px;
   --font-ui: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -94,12 +94,12 @@
   --fs-2xs: 10px;
   --fs-xs: 11px;
   --fs-sm: 12px;
-  --fs-base: 13.5px;
-  --fs-md: 15px;
-  --fs-lg: 18px;
-  --fs-xl: 24px;
-  --fs-2xl: 32px;
-  --fs-3xl: 40px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-2xl: 36px;
+  --fs-3xl: 48px;
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -107,9 +107,9 @@
   --sp-5: 24px;
   --sp-6: 32px;
   --sp-7: 48px;
-  --dur: 160ms;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  /* board squares (overridable per board theme) */
+  --dur: 200ms;
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* board squares */
   --light-sq: #e8e8e8;
   --dark-sq: #6f6f6f;
   --hl: rgba(255, 255, 255, 0.15);
@@ -128,10 +128,10 @@ html[data-ui-theme="light"] {
   --text-soft: #27272a;
   --muted: #71717a;
   --faint: #a1a1aa;
-  --accent: #0284c7;
-  --accent-hover: #0369a1;
-  --accent-dim: rgba(2, 132, 199, 0.08);
-  --accent-line: rgba(2, 132, 199, 0.25);
+  --accent: #ff6b35;
+  --accent-hover: #e85a25;
+  --accent-dim: rgba(255, 107, 53, 0.1);
+  --accent-line: rgba(255, 107, 53, 0.3);
   --on-accent: #ffffff;
   --green: #16a34a;
   --green2: #15803d;
@@ -142,8 +142,8 @@ html[data-ui-theme="light"] {
   --pink: #db2777;
   --brown: #92400e;
   --blue: #2563eb;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-pop: 0 20px 56px rgba(0, 0, 0, 0.12);
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+  --shadow-pop: 0 8px 40px rgba(0, 0, 0, 0.12);
 }
 
 /* board theme overrides (independent of UI theme) */
