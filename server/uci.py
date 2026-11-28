@@ -284,6 +284,45 @@ class UciEngine:
         return [pvs[i] for i in sorted(pvs)]
 
 
+def _cgroup_mb(path):
+    """Read a cgroup memory limit file. Returns MB, or 0 when unlimited/missing."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        if not raw or raw == "max":
+            return 0
+        val = int(raw)
+        # cgroup v1 reports a huge sentinel when unlimited
+        if val <= 0 or val >= (1 << 60):
+            return 0
+        return max(1, val // (1024 * 1024))
+    except Exception:
+        return 0
+
+
+def host_memory_mb():
+    """Memory available to this process in MB (cgroup-aware).
+
+    Containers expose the real limit through cgroup v2; /proc/meminfo can show
+    the host's much larger RAM. Take the smallest known limit. Returns 0 when
+    unknown (e.g. a Windows desktop).
+    """
+    caps = [
+        _cgroup_mb("/sys/fs/cgroup/memory.max"),                  # cgroup v2
+        _cgroup_mb("/sys/fs/cgroup/memory/memory.limit_in_bytes"),  # cgroup v1
+    ]
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    caps.append(int(line.split()[1]) // 1024)
+                    break
+    except Exception:
+        pass
+    caps = [c for c in caps if c > 0]
+    return min(caps) if caps else 0
+
+
 class EngineManager:
     """Discovers engines in engines/ (any *.exe on Windows, any executable file elsewhere),
     plus the built-in Python fallback engine. UCI processes start lazily on first use."""
@@ -293,7 +332,22 @@ class EngineManager:
         self._paths = {}
         self._order = []
         self._lock = threading.Lock()
-        self._defaults = {"threads": 1, "hash_mb": 128}
+        self._mem_mb = host_memory_mb()
+        # Never let one engine claim more than a quarter of the container.
+        # Stockfish allocates the hash table eagerly: a 512 MB hash on a 512 MB
+        # instance OOM-kills the whole app (and every request then fails).
+        if self._mem_mb:
+            self._max_hash = max(64, min(512, (self._mem_mb // 4) // 16 * 16))
+            self._max_threads = 2 if self._mem_mb <= 640 else 4
+        else:
+            self._max_hash = 512
+            self._max_threads = 4
+        # Render free instances have 512 MB. If cgroup detection is unavailable
+        # (or reports the host's RAM), stay conservative rather than risk an OOM.
+        if os.environ.get("RENDER") and (not self._mem_mb or self._mem_mb > 4096):
+            self._max_hash = 128
+            self._max_threads = 2
+        self._defaults = {"threads": 1, "hash_mb": min(128, self._max_hash)}
         self.refresh()
 
     def refresh(self):
@@ -371,13 +425,22 @@ class EngineManager:
                 out[eid] = info
         return out
 
+    def limits(self):
+        """What this instance can safely give one engine."""
+        return {"threads": self._max_threads, "hash": self._max_hash, "memory": self._mem_mb}
+
     def set_defaults(self, threads: int, hash_mb: int):
+        # clamp here as well as in the route: this is the last line of defence
+        # against an oversized Hash value reaching Stockfish and OOM-killing us
+        threads = max(1, min(self._max_threads, int(threads)))
+        hash_mb = max(16, min(self._max_hash, int(hash_mb)))
         self._defaults = {"threads": threads, "hash_mb": hash_mb}
         for e in self._engines.values():
             try:
                 e.configure(threads, hash_mb)
             except Exception:
                 pass
+        return {"threads": threads, "hash": hash_mb}
 
     def quit_all(self):
         for e in self._engines.values():
