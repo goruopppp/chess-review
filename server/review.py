@@ -105,7 +105,7 @@ def _was_hanging(board_before, sq, mover):
     if not att:
         return False
     cheapest = min(PIECE_VAL[board_before.piece_type_at(a)] for a in att)
-    return cheapest < PIECE_VAL[pt]
+    return cheapest <= PIECE_VAL[pt]
 
 
 def detect_sacrifice(board_before, move, next_pos):
@@ -270,7 +270,7 @@ def classify_move(move, board_before, pos, next_pos, legal_count, is_book):
         # declines. Strictly the top move: the old gate's "second-best is much
         # worse" hedge is what produced the false brilliants.
         is_top = played_uci == best_uci
-        if (sac >= 2 or offer >= 3) and is_top and win_a >= 30 and win_a >= win_b - 10:
+        if (sac >= 2 or offer >= 3) and is_top and win_a >= 50 and win_b >= 40 and win_a >= win_b - 10:
             return "brilliant", loss, epl, drop, win_b, win_a, best_uci
         if loss <= 25 and second_win is not None and second_win <= win_b - 15 and win_a >= win_b - 8:
             return "great", loss, epl, drop, win_b, win_a, best_uci
