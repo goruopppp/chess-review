@@ -359,6 +359,7 @@
     });
     updateEvalBar();
     updateMaterialBars(fen);
+    updateMobileMini();
     if (!liveActive()) renderEngineLinesForPly();
     renderTopMoves();
     if (state.customFen && !editor.active) renderCustomMoves();
@@ -491,11 +492,13 @@
       gotoPly(state.ply + 1);
     }, 1200);
     $("btnPlay").innerHTML = ICON_PAUSE;
+    updateMobileMini();
   }
   function stopAutoplay() {
     clearInterval(state.playing);
     state.playing = null;
     $("btnPlay").innerHTML = ICON_PLAY;
+    updateMobileMini();
   }
 
   /* watch a line: replay an engine PV move-by-move on the board, then snap back */
@@ -707,6 +710,7 @@
     board.setPosition(START_FEN);
     enterExplore(); // analysis-ready, Engine tab active -> top moves stream in
     renderBoard();
+    updateMobileMini();
   }
 
   /* ---------------- play vs engine (a keyed sidebar session, not analysis) ---------------- */
@@ -3737,7 +3741,147 @@
           : (navFocus === "train" && state.activeTab === "trainer") ? "train"
             : "review";
     if (els[k]) els[k].classList.add("active");
+
+    /* v103: mirror the active page onto the phone dock and hide the mini card
+       whenever a full-page surface owns the screen. */
+    const mk = k === "overview" ? "overview"
+      : k === "rivals" ? "rivals"
+        : (k === "lab" || k === "openings") ? "lab"
+          : "board";
+    const mtabs = {
+      board: $("mTabBoard"),
+      overview: $("mTabOverview"),
+      lab: $("mTabLab"),
+      rivals: $("mTabRivals"),
+    };
+    Object.keys(mtabs).forEach((key) => {
+      const b = mtabs[key];
+      if (!b) return;
+      const on = key === mk;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    setMobileMiniVisible(!onOverview && !onLab && !onRivals);
   }
+
+  /* ═══════════════ v103 phone dock ═══════════════ */
+  function setMobileMiniVisible(show) {
+    const mini = $("mobileMini");
+    if (!mini) return;
+    mini.hidden = !show;
+    document.body.classList.toggle("m-has-mini", !!show);
+  }
+  function updateMobileMini() {
+    const mini = $("mobileMini");
+    if (!mini) return;
+    const title = $("mMiniTitle"), sub = $("mMiniSub");
+    const art = $("mMiniArt"), chev = $("mMiniChevron"), controls = $("mMiniControls");
+    const open = $("mMiniOpen");
+    const r = state.review;
+    if (r && r.game) {
+      const g = r.game;
+      const m = state.ply > 0 ? r.moves[state.ply - 1] : null;
+      const pos = r.positions ? r.positions[state.ply] : null;
+      const ev = pos ? fmtEval(pos.cpWhite, pos.mateWhite) : "0.0";
+      if (title) title.textContent = `${g.White || "White"} vs ${g.Black || "Black"}`;
+      if (sub) {
+        sub.textContent = m
+          ? `${m.moveNumber}${m.color === "white" ? "." : "..."} ${m.san}  \u00b7  ${ev}`
+          : `Start position  \u00b7  ${ev}`;
+      }
+      if (art) art.textContent = "\u265e";
+      if (chev) chev.hidden = true;
+      if (controls) controls.hidden = false;
+      if (open) open.setAttribute("aria-label", "Open the board");
+    } else {
+      if (title) title.textContent = "New review";
+      if (sub) sub.textContent = "Import a PGN or fetch a game";
+      if (art) {
+        art.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+      }
+      if (chev) chev.hidden = false;
+      if (controls) controls.hidden = true;
+      if (open) open.setAttribute("aria-label", "Start a new review");
+    }
+    const prev = $("mPrev"), next = $("mNext"), play = $("mPlay");
+    if (prev) prev.disabled = !r || state.ply <= 0;
+    if (next) next.disabled = !r || state.ply >= r.moves.length;
+    if (play) {
+      play.disabled = !r;
+      play.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+    }
+    const pgn = $("btnPgn");
+    const pgnItem = document.querySelector('.m-sheet-item[data-m-target="btnPgn"]');
+    if (pgn && pgnItem) pgnItem.disabled = pgn.disabled;
+    const ma = document.querySelector(".main-area");
+    const pageOpen = !!(ma && (ma.classList.contains("lab-open")
+      || ma.classList.contains("overview-open")
+      || ma.classList.contains("rivals-open")));
+    setMobileMiniVisible(!pageOpen);
+  }
+
+  function openMobileSheet() {
+    const s = $("mobileSheet");
+    if (!s) return;
+    s.hidden = false;
+    document.body.classList.add("m-sheet-open");
+    const more = $("mMoreBtn");
+    if (more) more.setAttribute("aria-expanded", "true");
+    setTimeout(() => {
+      const c = $("mSheetClose");
+      if (c) c.focus();
+    }, 0);
+  }
+  function closeMobileSheet() {
+    const s = $("mobileSheet");
+    if (!s || s.hidden) return;
+    s.hidden = true;
+    document.body.classList.remove("m-sheet-open");
+    const more = $("mMoreBtn");
+    if (more) more.setAttribute("aria-expanded", "false");
+  }
+
+  document.querySelectorAll(".m-tab[data-m-target]").forEach((b) => {
+    b.onclick = () => {
+      const t = $(b.dataset.mTarget);
+      if (t) t.click();
+    };
+  });
+  document.querySelectorAll(".m-sheet-item").forEach((b) => {
+    b.onclick = () => {
+      const target = $(b.dataset.mTarget);
+      closeMobileSheet();
+      if (b.dataset.mBoard === "1") {
+        const boardBtn = $("btnReviewNav");
+        if (boardBtn) boardBtn.click();
+      }
+      if (target) target.click();
+    };
+  });
+  $("mMoreBtn").onclick = () => {
+    if ($("mobileSheet").hidden) openMobileSheet();
+    else closeMobileSheet();
+  };
+  $("mSheetClose").onclick = closeMobileSheet;
+  $("mSheetScrim").onclick = closeMobileSheet;
+  $("mMiniOpen").onclick = () => {
+    if (state.review) {
+      $("btnReviewNav").click();
+      resetPageScroll();
+    } else {
+      $("btnNew").click();
+    }
+  };
+  $("mPrev").onclick = () => $("btnPrev").click();
+  $("mPlay").onclick = () => $("btnPlay").click();
+  $("mNext").onclick = () => $("btnNext").click();
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("mobileSheet").hidden) {
+      e.stopPropagation();
+      closeMobileSheet();
+    }
+  }, true);
 
   function paintOvLoading() {
     const msg = `<div class="lab-empty">Loading your dashboard…</div>`;
@@ -5733,6 +5877,7 @@
   window.addEventListener("error", (e) => toast("Error: " + e.message, 5000));
   window.addEventListener("unhandledrejection", (e) => toast("Error: " + (e.reason && e.reason.message || e.reason), 5000));
   $("btnPlay").innerHTML = ICON_PLAY;
+  updateMobileMini();
   $("brandHome").onclick = goHome;
   applyUiTheme();
   repRefreshSaved();
