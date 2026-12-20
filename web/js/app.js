@@ -1843,20 +1843,43 @@
     }
   }
 
+  /* Rebuild a clean single-game PGN for a recompute. Comment-stripped
+     annotated PGNs keep blank lines between the moves, and the PGN parser
+     treats a blank line as the end of a game - which silently truncated
+     recomputes to the first few moves. */
+  function cleanRecomputePgn(text, stripNags) {
+    const raw = String(text || "").trim();
+    if (!raw) return "";
+    const sep = raw.search(/\n[ \t]*\n/);
+    const head = sep >= 0 ? raw.slice(0, sep).trim() : "";
+    let body = sep >= 0 ? raw.slice(sep).trim() : raw;
+    const hadBlank = /\n[ \t]*\n/.test(body);
+    if (hadBlank) body = body.replace(/\s+/g, " ").trim();
+    if (stripNags || hadBlank) body = body.replace(/\s*\$\d+/g, "").trim();
+    if (!head) return body;
+    return body ? head + "\n\n" + body : head;
+  }
+
   /* Re-run the engine on the game currently loaded. Older cached reviews
      (clsV < 3) get refreshed with the current classification rules; the
      original PGN is reused when stored, otherwise rebuilt from the review. */
   function reviewPgnForRecompute(res) {
     if (!res) return "";
-    if (typeof res.pgn === "string" && res.pgn.trim()) return res.pgn.trim();
+    if (typeof res.pgn === "string" && res.pgn.trim()) {
+      const stored = res.pgn.trim();
+      // a stored single-game PGN may itself be a broken comment-stripped one
+      const games = stored.split('Result "').length - 1;
+      return games > 1 ? stored : cleanRecomputePgn(stored, false);
+    }
     const ap = typeof res.annotatedPgn === "string" ? res.annotatedPgn.trim() : "";
     if (ap) {
       // keep only the clock tags from the annotated comments so re-running
       // does not pile old coach comments on top of the fresh ones
-      return ap.replace(/\{([^{}]*)\}/g, (m, body) => {
+      const stripped = ap.replace(/\{([^{}]*)\}/g, (m, body) => {
         const clk = /\[%clk\s+[0-9:.]+\]/.exec(body);
         return clk ? "{" + clk[0] + "}" : "";
-      }).trim();
+      });
+      return cleanRecomputePgn(stripped, true);
     }
     const g = res.game || {};
     const tags = ["White", "Black", "Result", "Date", "Event", "Site", "TimeControl", "WhiteElo", "BlackElo"];
