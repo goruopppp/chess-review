@@ -1880,6 +1880,8 @@
     if (!pgn) { toast("No PGN available for this game - run a new review instead", 4000); return; }
     const oldId = (cur.game && cur.game.id) || "";
     showModal();
+    $("pgnText").value = pgn;
+    $("modalNew").querySelector(".modal").classList.add("recomputing");
     $("modalTitle").textContent = "Recompute Analysis";
     $("modalError").hidden = true;
     startReview(pgn, { recomputeId: oldId });
@@ -1923,6 +1925,8 @@
     }
     // still running: restore whatever was on screen beneath the progress, keep polling
     showModal();
+    $("modalNew").querySelector(".modal").classList.add("recomputing");
+    $("modalTitle").textContent = "Resuming Review";
     $("progressPane").hidden = false;
     $("progressStage").textContent = "Resuming review�";
     try {
@@ -1945,7 +1949,15 @@
   }
 
   /* ---------------- modals ---------------- */
-  function showModal() { $("modalTitle").textContent = "New Game Review"; $("modalNew").hidden = false; $("progressPane").hidden = true; $("progressFill").style.width = "0%"; }
+  function showModal() {
+    $("modalTitle").textContent = "New Game Review";
+    $("modalNew").hidden = false;
+    const box = $("modalNew").querySelector(".modal");
+    if (box) box.classList.remove("recomputing");
+    $("modalError").hidden = true;
+    $("progressPane").hidden = true;
+    $("progressFill").style.width = "0%";
+  }
   function hideModal() { $("modalNew").hidden = true; }
 
   function countPgnMoves(pgn) { return (pgn.match(/\d+\./g) || []).length; }
