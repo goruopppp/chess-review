@@ -23,8 +23,9 @@ import traceback
 from pathlib import Path
 
 try:
-    from server import chesscom, db, perfdb, review, security
+    from server import accounts, chesscom, db, perfdb, review, security
 except ImportError:  # pragma: no cover - flat layout
+    import accounts  # type: ignore
     import chesscom  # type: ignore
     import db  # type: ignore
     import perfdb  # type: ignore
@@ -568,6 +569,7 @@ def _review_worker(user_id):
                 with _review_gate:
                     if user_id in _cancel:
                         raise RuntimeError("cancelled")
+                    t0 = time.time()
                     result = review.run_review(
                         game["pgn"], engine,
                         depth=int(s.get("depth") or 12),
@@ -578,9 +580,11 @@ def _review_worker(user_id):
                 # Pin the result to the exact stored row. Without this,
                 # attach_review falls back to fen + player names and could
                 # update a different game between the same two players.
+                raw_id = item["game_id"].split(":", 1)[1] if ":" in item["game_id"] else item["game_id"]
                 if isinstance(result, dict):
-                    raw_id = item["game_id"].split(":", 1)[1] if ":" in item["game_id"] else item["game_id"]
                     result.setdefault("game", {})["id"] = raw_id
+                    if isinstance(result.get("analysis"), dict):
+                        result["analysis"]["seconds"] = round(time.time() - t0, 1)
 
                 # A manual review might have landed while the engine was
                 # thinking. Automatic analysis must never overwrite it.
@@ -591,6 +595,16 @@ def _review_worker(user_id):
                 attached = perfdb.attach_review(result, user_id)
                 if not attached.get("ok"):
                     raise RuntimeError(attached.get("reason") or "review could not be stored")
+                # Auto-synced games belong in the account library as well, so
+                # they show up in the browser's saved-game list on every device.
+                try:
+                    accounts.library_replace(user_id, [{
+                        "id": raw_id,
+                        "savedAt": int(time.time() * 1000),
+                        "review": result,
+                    }])
+                except Exception:
+                    traceback.print_exc()
                 _finish(item["id"], user_id, "done", "", 1.0, "done")
                 _touch(user_id,
                        status="Reviewed %s vs %s" % (game.get("white") or "?", game.get("black") or "?"),
