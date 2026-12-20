@@ -3768,11 +3768,20 @@
   /* ═══════════════ v103 phone dock ═══════════════ */
   function setMobileMiniVisible(show) {
     const mini = $("mobileMini");
-    if (!mini) return;
-    mini.hidden = !show;
-    document.body.classList.toggle("m-has-mini", !!show);
+    if (mini) {
+      mini.hidden = !show;
+      document.body.classList.toggle("m-has-mini", !!show);
+    }
+    setDesktopPlayerVisible(show);
+  }
+  function setDesktopPlayerVisible(show) {
+    const p = $("desktopPlayer");
+    if (!p) return;
+    p.hidden = !show;
+    document.body.classList.toggle("d-has-player", !!show);
   }
   function updateMobileMini() {
+    updateDesktopPlayer();
     const mini = $("mobileMini");
     if (!mini) return;
     const title = $("mMiniTitle"), sub = $("mMiniSub");
@@ -3821,6 +3830,64 @@
     setMobileMiniVisible(!pageOpen);
   }
 
+  /* v104: the desktop now-playing bar mirrors the same state as the phone
+     mini card, but with a wider layout, an eval pill and a scrubber. */
+  function updateDesktopPlayer() {
+    const p = $("desktopPlayer");
+    if (!p) return;
+    const title = $("dPlayerTitle"), sub = $("dPlayerSub"), art = $("dPlayerArt");
+    const evEl = $("dEval"), count = $("dCount");
+    const prev = $("dPrev"), play = $("dPlay"), next = $("dNext");
+    const seek = $("dSeek"), fill = $("dProgressFill");
+    const open = $("dPlayerOpen"), openBtn = $("dOpenBoard");
+    const r = state.review;
+    if (r && r.game) {
+      const g = r.game;
+      const m = state.ply > 0 ? r.moves[state.ply - 1] : null;
+      const pos = r.positions ? r.positions[state.ply] : null;
+      const ev = pos ? fmtEval(pos.cpWhite, pos.mateWhite) : "0.0";
+      if (title) title.textContent = `${g.White || "White"} vs ${g.Black || "Black"}`;
+      if (sub) {
+        sub.textContent = m
+          ? `${m.moveNumber}${m.color === "white" ? "." : "..."} ${m.san}  \u00b7  ${ev}`
+          : `Start position  \u00b7  ${ev}`;
+      }
+      if (art) { art.textContent = "\u265e"; art.classList.remove("cta"); }
+      if (evEl) evEl.textContent = ev;
+      if (count) count.textContent = state.ply + " / " + r.moves.length;
+      if (prev) prev.disabled = state.ply <= 0;
+      if (next) next.disabled = state.ply >= r.moves.length;
+      if (play) {
+        play.disabled = false;
+        play.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
+      }
+      if (seek) {
+        seek.disabled = false;
+        seek.max = String(Math.max(1, r.moves.length));
+        seek.value = String(state.ply);
+      }
+      if (fill) fill.style.width = `${r.moves.length ? (state.ply / r.moves.length) * 100 : 0}%`;
+      if (open) open.setAttribute("aria-label", "Open the board");
+      if (openBtn) openBtn.setAttribute("aria-label", "Open the board");
+    } else {
+      if (title) title.textContent = "New review";
+      if (sub) sub.textContent = "Import a PGN or fetch a game";
+      if (art) { art.textContent = "+"; art.classList.add("cta"); }
+      if (evEl) evEl.textContent = "\u2014";
+      if (count) count.textContent = "No game";
+      if (prev) prev.disabled = true;
+      if (next) next.disabled = true;
+      if (play) {
+        play.disabled = true;
+        play.innerHTML = ICON_PLAY;
+      }
+      if (seek) { seek.disabled = true; seek.max = "1"; seek.value = "0"; }
+      if (fill) fill.style.width = "0%";
+      if (open) open.setAttribute("aria-label", "Start a new review");
+      if (openBtn) openBtn.setAttribute("aria-label", "Start a new review");
+    }
+  }
+
   function openMobileSheet() {
     const s = $("mobileSheet");
     if (!s) return;
@@ -3865,17 +3932,38 @@
   };
   $("mSheetClose").onclick = closeMobileSheet;
   $("mSheetScrim").onclick = closeMobileSheet;
-  $("mMiniOpen").onclick = () => {
+  function openNowPlayingTarget() {
     if (state.review) {
       $("btnReviewNav").click();
       resetPageScroll();
     } else {
       $("btnNew").click();
     }
-  };
+  }
+  $("mMiniOpen").onclick = openNowPlayingTarget;
   $("mPrev").onclick = () => $("btnPrev").click();
   $("mPlay").onclick = () => $("btnPlay").click();
   $("mNext").onclick = () => $("btnNext").click();
+  $("dPlayerOpen").onclick = openNowPlayingTarget;
+  $("dOpenBoard").onclick = openNowPlayingTarget;
+  $("dPrev").onclick = () => $("btnPrev").click();
+  $("dPlay").onclick = () => $("btnPlay").click();
+  $("dNext").onclick = () => $("btnNext").click();
+  const dSeek = $("dSeek");
+  if (dSeek) {
+    dSeek.addEventListener("input", () => {
+      const r = state.review;
+      const fill = $("dProgressFill");
+      if (!r || !r.moves.length || !fill) return;
+      fill.style.width = `${(Number(dSeek.value) / r.moves.length) * 100}%`;
+    });
+    dSeek.addEventListener("change", () => {
+      if (!state.review) return;
+      const target = Number(dSeek.value);
+      stopAutoplay();
+      gotoPly(target);
+    });
+  }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("mobileSheet").hidden) {
       e.stopPropagation();
