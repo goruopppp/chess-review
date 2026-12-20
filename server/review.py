@@ -158,15 +158,15 @@ def piece_offer(board_before, move, next_pos):
     attacked by a strictly cheaper piece - a real material concession even if
     the opponent's best reply declines the capture (those brilliancies used to
     fall through to 'best'). Offers the opponent immediately recaptures are
-    accounted by detect_sacrifice instead, which nets the trade correctly."""
-    mover = board_before.turn
+    accounted by detect_sacrifice instead, which nets the trade correctly.
+
+    Only LEGAL enemy captures count: a king "attacking" a defended piece cannot
+    take it (Kxh7 was illegal in 17.Bxh7+ because Qc2 defends h7), and a pinned
+    or blocked attacker cannot win the piece either, so neither is an offer."""
     bd = board_before.copy(stack=False)
     bd.push(move)
     pt = bd.piece_type_at(move.to_square)
     if pt is None or pt in (chess.PAWN, chess.KING):
-        return 0
-    att = bd.attackers(not mover, move.to_square)
-    if not att:
         return 0
     pv = (next_pos.get("lines") or [{}])[0].get("pv") or []
     if pv and pv[0]:
@@ -176,7 +176,12 @@ def piece_offer(board_before, move, next_pos):
                 return 0   # taken at once: the sac path nets this correctly
         except Exception:
             pass
-    cheapest = min(PIECE_VAL[bd.piece_type_at(a)] for a in att)
+    capturers = [m.from_square for m in bd.legal_moves
+                 if m.to_square == move.to_square and bd.is_capture(m)
+                 and bd.color_at(m.from_square) == bd.turn]
+    if not capturers:
+        return 0
+    cheapest = min(PIECE_VAL[bd.piece_type_at(a)] for a in capturers)
     return PIECE_VAL[pt] if cheapest < PIECE_VAL[pt] else 0
 
 
@@ -260,19 +265,23 @@ def classify_move(move, board_before, pos, next_pos, legal_count, is_book):
     if win_b >= 88 and win_a <= 62 and (win_b - win_a) >= 22:
         return "miss", loss, epl, drop, win_b, win_a, best_uci
 
-    if is_best and not mated_now:
+    if not mated_now:
         sac = detect_sacrifice(board_before, move, next_pos)
         offer = piece_offer(board_before, move, next_pos)
         second_win = A.win_percent(clamp_cp(second_cp)) if second_cp is not None else None
-        # Brilliant (chess.com-style, v83): the engine's TOP choice AND a real,
-        # one-sided material investment - either a sacrifice the best reply
-        # cannot simply win back, or a quiet piece offer the best line
-        # declines. Strictly the top move: the old gate's "second-best is much
-        # worse" hedge is what produced the false brilliants.
-        is_top = played_uci == best_uci
-        if (sac >= 2 or offer >= 3) and is_top and win_a >= 50 and win_b >= 40 and win_a >= win_b - 10:
+        # Brilliant (chess.com-style): a real, one-sided material investment -
+        # either a sacrifice the best reply cannot simply win back, or a piece
+        # offer the best line declines - that also keeps the game winning.
+        # Quality is judged by expected-points loss (<= the "good" threshold,
+        # i.e. at most 5 win% dropped), NOT by exact UCI equality with the
+        # engine's top line: at finite depth genuine offers like 24.Qg5 and
+        # 23.Nxe5 sit a hair below the top move while losing almost no win%.
+        # piece_offer only counts legal enemy captures, so defended checks like
+        # 17.Bxh7+ (where Kxh7 is illegal) are no longer misread as offers.
+        real_offer = sac >= 2 or offer >= 3
+        if real_offer and win_a >= 50 and win_b >= 40 and epl <= A.EPL_GOOD:
             return "brilliant", loss, epl, drop, win_b, win_a, best_uci
-        if loss <= 25 and second_win is not None and second_win <= win_b - 15 and win_a >= win_b - 8:
+        if is_best and loss <= 25 and second_win is not None and second_win <= win_b - 15 and win_a >= win_b - 8:
             return "great", loss, epl, drop, win_b, win_a, best_uci
 
     # demotion: losing a clearly winning position is at least a mistake
@@ -686,6 +695,6 @@ def run_review(pgn_text, engine, depth=12, multipv=3, movetime=900, progress=Non
         "graph": graph,
         "annotatedPgn": annotated_pgn,
         "pgnWarnings": pgn_warnings,
-        "analysis": {"accV": 3, "clsV": 2, "engine": getattr(engine, "name", "?"), "depth": depth,
+        "analysis": {"accV": 3, "clsV": 3, "engine": getattr(engine, "name", "?"), "depth": depth,
                      "multipv": multipv, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
     }
