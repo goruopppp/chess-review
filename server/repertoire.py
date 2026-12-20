@@ -220,7 +220,11 @@ class RepertoireBuilder:
                 if nxt is None:
                     nxt = node.add_variation(mv)
                     if m.get("own") is not None:
-                        nxt.comment = f"{m['own']}% in {m['games']} games"
+                        txt = f"{m['own']}% in {m['games']} games"
+                        if hasattr(nxt, "comment"):
+                            nxt.comment = txt
+                        else:
+                            nxt.comments = [txt]
                 node = nxt
                 b.push(mv)
         exporter = chess.pgn.StringExporter(headers=True, variations=True, comments=True)
