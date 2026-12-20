@@ -701,6 +701,7 @@
     exitExplore(false);
     state.review = null;      // home = the bare analysis workbench
     state.customFen = null;
+    updateRecomputeButton();
     try {                     // don't auto-restore a game we walked away from
       localStorage.removeItem("crs_last_review");
       localStorage.removeItem("crs_last_pos");
@@ -1128,7 +1129,21 @@
     renderLines($("liveLines"), pos ? pos.lines : []);
   }
 
+  function updateRecomputeButton() {
+    const btn = $("btnRecompute");
+    if (!btn) return;
+    const r = state.review;
+    btn.hidden = !r;
+    if (!r) return;
+    const stale = !r.analysis || (r.analysis.clsV || 0) < 3;
+    btn.classList.toggle("stale", stale);
+    btn.title = stale
+      ? "Recompute analysis - this review predates the latest classification rules"
+      : "Recompute analysis - re-run the engine on this game";
+  }
+
   function updateReviewCard() {
+    updateRecomputeButton();
     const card = $("rcCard"), empty = $("reviewEmpty");
     if (!state.review) { card.hidden = true; empty.hidden = false; return; }
     card.hidden = false; empty.hidden = true;
@@ -1782,7 +1797,7 @@
     }
   }
 
-  async function startReview(pgn) {
+  async function startReview(pgn, opts) {
     const engine = $("optEngine").value || "stockfish";
     const preset = DEPTHS[$("optDepth").value] || DEPTHS.balanced;
     state.arrowsOn = $("optArrows").checked;
@@ -1804,6 +1819,7 @@
       if (jobKey) localStorage.setItem("crs_job_key", jobKey);
     } catch (e) { /* skip */ }
       const res = await pollJob(jobId, jobKey);
+      if (opts && opts.recomputeId && res && res.game) res.game.id = opts.recomputeId;
       $("progressFill").style.width = "100%";
       $("progressStage").textContent = "Loading review�";
       state._pgnMoves = res.moves.length;
@@ -1825,6 +1841,48 @@
       state.liveSuspended = false;
       state.live.fen = null; // force a fresh live eval on the new position
     }
+  }
+
+  /* Re-run the engine on the game currently loaded. Older cached reviews
+     (clsV < 3) get refreshed with the current classification rules; the
+     original PGN is reused when stored, otherwise rebuilt from the review. */
+  function reviewPgnForRecompute(res) {
+    if (!res) return "";
+    if (typeof res.pgn === "string" && res.pgn.trim()) return res.pgn.trim();
+    const ap = typeof res.annotatedPgn === "string" ? res.annotatedPgn.trim() : "";
+    if (ap) {
+      // keep only the clock tags from the annotated comments so re-running
+      // does not pile old coach comments on top of the fresh ones
+      return ap.replace(/\{([^{}]*)\}/g, (m, body) => {
+        const clk = /\[%clk\s+[0-9:.]+\]/.exec(body);
+        return clk ? "{" + clk[0] + "}" : "";
+      }).trim();
+    }
+    const g = res.game || {};
+    const tags = ["White", "Black", "Result", "Date", "Event", "Site", "TimeControl", "WhiteElo", "BlackElo"];
+    const head = tags.map((k) => {
+      let v = String(g[k] || "");
+      if (!v) v = k === "Result" ? "*" : "?";
+      return `[${k} "${v.replace(/"/g, "'")}"]`;
+    }).join("\n");
+    const moves = (res.moves || []).map((m, i) => {
+      const num = Math.floor(i / 2) + 1;
+      return (i % 2 === 0 ? num + ". " : "") + (m.san || "");
+    }).join(" ").trim();
+    if (!moves) return "";
+    return head + "\n\n" + moves + (g.Result && g.Result !== "*" ? " " + g.Result : "");
+  }
+
+  function recomputeReview() {
+    const cur = state.review;
+    if (!cur) return;
+    const pgn = reviewPgnForRecompute(cur);
+    if (!pgn) { toast("No PGN available for this game - run a new review instead", 4000); return; }
+    const oldId = (cur.game && cur.game.id) || "";
+    showModal();
+    $("modalTitle").textContent = "Recompute Analysis";
+    $("modalError").hidden = true;
+    startReview(pgn, { recomputeId: oldId });
   }
 
   /* resume a review that was running when the page was last refreshed: replay
@@ -1887,7 +1945,7 @@
   }
 
   /* ---------------- modals ---------------- */
-  function showModal() { $("modalNew").hidden = false; $("progressPane").hidden = true; $("progressFill").style.width = "0%"; }
+  function showModal() { $("modalTitle").textContent = "New Game Review"; $("modalNew").hidden = false; $("progressPane").hidden = true; $("progressFill").style.width = "0%"; }
   function hideModal() { $("modalNew").hidden = true; }
 
   function countPgnMoves(pgn) { return (pgn.match(/\d+\./g) || []).length; }
@@ -2191,6 +2249,7 @@
     state.review = null;
     state.customFen = fen;
     state.ply = 0;
+    updateRecomputeButton();
     try {
       localStorage.removeItem("crs_last_review");
       localStorage.setItem("crs_last_custom", fen);
@@ -3188,6 +3247,9 @@
       myExplorerCache.clear();
       refreshLab().catch(() => {});
       if (rivalsOpen) loadRivals();
+      // auto-synced reviews are saved into the account library server-side;
+      // pull the new entries so the library modal shows them without a reload
+      accSyncLibrary().catch(() => {});
     }
     syncState.lastDone = lastDone;
     syncState.data = data;
@@ -4758,6 +4820,10 @@
       accNoteSignedIn("Could not reach the account library - progress stays on this device.", true);
       return;
     }
+    // Only the newest LIB_MAX games live on this device; older entries stay
+    // safely in the account (and rotate in as newer ones are deleted) instead
+    // of being downloaded again on every sync.
+    meta = meta.slice(0, LIB_MAX);
     const local = libLoad();
     const localById = new Map();
     for (const g of local) if (g && g.id) localById.set(g.id, g);
@@ -5665,6 +5731,7 @@
     state._pgnMoves = countPgnMoves(pgn);
     startReview(pgn);
   };
+  $("btnRecompute").onclick = recomputeReview;
   $("pgnFile").onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
