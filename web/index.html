@@ -6,7 +6,7 @@
 <title>Game Review - Chess Review Studio</title>
 <link rel="icon" type="image/svg+xml" href="assets/pieces/favicon.svg">
 <link rel="preload" href="assets/fonts/V8mDoQDjQSkFtoMM3T6r8E7mPbF4Cw.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=103">
+<link rel="stylesheet" href="css/style.css?v=104">
 </head>
 <body>
 <div class="app-shell">
@@ -1281,10 +1281,38 @@
   </div>
 </div>
 
+<div class="d-player" id="desktopPlayer" role="region" aria-label="Now playing" hidden>
+  <button class="d-now" id="dPlayerOpen" type="button" aria-label="Open the board">
+    <span class="d-art cta" id="dPlayerArt" aria-hidden="true">+</span>
+    <span class="d-meta">
+      <span class="d-title" id="dPlayerTitle">New review</span>
+      <span class="d-sub" id="dPlayerSub">Import a PGN or fetch a game</span>
+    </span>
+  </button>
+  <div class="d-transport">
+    <button class="d-btn" id="dPrev" type="button" aria-label="Previous move">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 5.3a1 1 0 0 1 0 1.4L9.4 12l5.3 5.3a1 1 0 1 1-1.4 1.4l-6-6a1 1 0 0 1 0-1.4l6-6a1 1 0 0 1 1.4 0z" fill="currentColor"/></svg>
+    </button>
+    <button class="d-btn d-play" id="dPlay" type="button" aria-label="Play or pause"></button>
+    <button class="d-btn" id="dNext" type="button" aria-label="Next move">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.3 5.3a1 1 0 0 0 0 1.4l5.3 5.3-5.3 5.3a1 1 0 1 0 1.4 1.4l6-6a1 1 0 0 0 0-1.4l-6-6a1 1 0 0 0-1.4 0z" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div class="d-side">
+    <span class="d-eval" id="dEval">&mdash;</span>
+    <span class="d-count" id="dCount">No game</span>
+    <button class="d-open" id="dOpenBoard" type="button" aria-label="Open the board">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8M9 8h7v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+  <div class="d-progress" aria-hidden="true"><span class="d-progress-fill" id="dProgressFill"></span></div>
+  <input class="d-seek" id="dSeek" type="range" min="0" max="1" step="1" value="0" aria-label="Seek through the game" disabled>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/board.js?v=45"></script>
 <script src="js/graph.js?v=45"></script>
-<script src="js/app.js?v=103"></script>
+<script src="js/app.js?v=104"></script>
 </body>
 </html>
