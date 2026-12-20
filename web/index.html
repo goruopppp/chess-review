@@ -6,7 +6,7 @@
 <title>Game Review - Chess Review Studio</title>
 <link rel="icon" type="image/svg+xml" href="assets/pieces/favicon.svg">
 <link rel="preload" href="assets/fonts/V8mDoQDjQSkFtoMM3T6r8E7mPbF4Cw.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=104">
+<link rel="stylesheet" href="css/style.css?v=105">
 </head>
 <body>
 <div class="app-shell">
@@ -225,6 +225,9 @@
         <h2>Game Review</h2>
         <div class="ph-sub" id="analysisMeta">Run a review to analyze this game</div>
       </div>
+      <button class="btn btn-xs ph-action" id="btnRecompute" type="button" hidden
+              title="Recompute analysis - re-run the engine on this game with the latest classification rules"
+              aria-label="Recompute analysis">Recompute</button>
     </div>
 
     <div id="accSummary" class="accsum">
@@ -1313,6 +1316,6 @@
 
 <script src="js/board.js?v=45"></script>
 <script src="js/graph.js?v=45"></script>
-<script src="js/app.js?v=104"></script>
+<script src="js/app.js?v=105"></script>
 </body>
 </html>
