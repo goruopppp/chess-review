@@ -21,6 +21,27 @@ PIECE_NAME = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop"
 CLK_RE = re.compile(r"\[%clk\s+(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]")
 
 
+def node_comment(node):
+    """Comment text of a PGN node across python-chess versions: 1.x stores a
+    single string in .comment, 2.x exposes a list in .comments."""
+    if node is None:
+        return ""
+    c = getattr(node, "comment", None)
+    if isinstance(c, str):
+        return c
+    cs = getattr(node, "comments", None)
+    if cs:
+        return " ".join(str(x) for x in cs)
+    return ""
+
+
+def set_node_comment(node, text):
+    if hasattr(node, "comment"):
+        node.comment = text
+    else:
+        node.comments = [text] if text else []
+
+
 # ---------------------------------------------------------------- helpers
 def material(board, color):
     return sum(PIECE_VAL[p.piece_type] for p in board.piece_map().values() if p.color == color)
@@ -474,7 +495,7 @@ def run_review(pgn_text, engine, depth=12, multipv=3, movetime=900, progress=Non
         node = node.variations[0]
         mv = node.move
         moves.append(mv)
-        clocks.append(parse_clock(getattr(node, "comment", "")))
+        clocks.append(parse_clock(node_comment(node)))
         b = boards[-1].copy(stack=False)
         b.push(mv)
         boards.append(b)
@@ -654,7 +675,7 @@ def run_review(pgn_text, engine, depth=12, multipv=3, movetime=900, progress=Non
         eval_a = fmt_eval(r["cpAfter"], pos_records[idx + 1]["mateWhite"])
         # keep [%clk]/[%eval] tags and anything the user wrote in the original
         # comment (verified destruction bug: the old code overwrote node.comment)
-        orig = (node.comment or "").strip()
+        orig = node_comment(node).strip()
         keep = ""
         if orig:
             keep_parts = []
@@ -666,7 +687,7 @@ def run_review(pgn_text, engine, depth=12, multipv=3, movetime=900, progress=Non
             if plain:
                 keep_parts.insert(0, plain)
             keep = " ".join(keep_parts)
-        node.comment = f"[{cls_txt}] {r['comment']} (eval {eval_b} → {eval_a})" + (f" | {keep}" if keep else "")
+        set_node_comment(node, f"[{cls_txt}] {r['comment']} (eval {eval_b} → {eval_a})" + (f" | {keep}" if keep else ""))
         idx += 1
     exporter = chess.pgn.StringExporter(headers=True, variations=False, comments=True)
     annotated_pgn = game.accept(exporter)
