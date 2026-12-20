@@ -2236,3 +2236,227 @@ html[data-ui-theme="light"] {
   .m-sheet-panel { padding-left: 14px; padding-right: 14px; }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   v104 — desktop floating shell (Spotify-inspired)
+   The side rail and toolbar become rounded islands on the graphite canvas,
+   and a fixed now-playing bar spans the bottom with the game, evaluation and
+   transport. The bar compacts on short windows and yields entirely below
+   900px, or in horizontal toolbar mode, so the board and in-page controls are
+   never covered.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --shell-panel: linear-gradient(180deg, #1d1d1d 0%, #171717 100%);
+  --shell-panel-2: linear-gradient(180deg, #262626 0%, #1c1c1c 100%);
+  --shell-border: rgba(255, 255, 255, 0.09);
+  --shell-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  --d-player-h: 68px;
+  --d-player-b: 10px;
+}
+html[data-ui-theme="light"] {
+  --shell-panel: linear-gradient(180deg, #ffffff 0%, #f7f7f8 100%);
+  --shell-panel-2: linear-gradient(180deg, #ffffff 0%, #f1f1f2 100%);
+  --shell-border: rgba(0, 0, 0, 0.09);
+  --shell-shadow: 0 14px 36px rgba(0, 0, 0, 0.1);
+}
+
+.d-player { display: none; }
+
+@media (min-width: 981px) {
+  body {
+    background:
+      radial-gradient(1100px 620px at 12% -8%, rgba(255, 107, 53, 0.075), transparent 62%),
+      radial-gradient(900px 520px at 102% 108%, rgba(45, 127, 249, 0.045), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  html[data-ui-theme="light"] body {
+    background:
+      radial-gradient(1100px 620px at 12% -8%, rgba(255, 107, 53, 0.06), transparent 62%),
+      radial-gradient(900px 520px at 102% 108%, rgba(45, 127, 249, 0.04), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+
+  .app-shell { padding: 10px; gap: 10px; }
+  body.d-has-player .app-shell {
+    padding-bottom: calc(var(--d-player-h) + var(--d-player-b) + 10px);
+  }
+
+  .sidebar {
+    top: 10px;
+    height: calc(100vh - 20px);
+    border: 1px solid var(--shell-border);
+    border-radius: 20px;
+    background: var(--shell-panel);
+    box-shadow: var(--shell-shadow);
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  body.d-has-player .sidebar {
+    height: calc(100vh - var(--d-player-h) - var(--d-player-b) - 20px);
+  }
+  body.toolbar-top .sidebar,
+  body.d-has-player.toolbar-top .sidebar {
+    top: 10px;
+    height: auto;
+  }
+
+  .topbar {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    border-radius: 18px;
+    border-color: var(--shell-border);
+    background: var(--shell-panel);
+    box-shadow: var(--shell-shadow);
+  }
+
+  body.d-has-player .review-col {
+    max-height: calc(100vh - var(--d-player-h) - var(--d-player-b) - 30px);
+  }
+  body.d-has-player .toast {
+    bottom: calc(var(--d-player-h) + var(--d-player-b) + 16px);
+  }
+
+  .d-player {
+    display: grid;
+    position: fixed; z-index: 95;
+    left: 10px; right: 10px; bottom: var(--d-player-b);
+    height: var(--d-player-h);
+    grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1fr);
+    align-items: center; gap: 14px;
+    padding: 0 12px 0 8px;
+    border-radius: 20px;
+    border: 1px solid var(--shell-border);
+    background: var(--shell-panel-2);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  html[data-ui-theme="light"] .d-player {
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.14);
+  }
+  .d-player[hidden] { display: none !important; }
+
+  .d-now {
+    display: flex; align-items: center; gap: 10px;
+    min-width: 0; padding: 4px 6px; border: 0; border-radius: 12px;
+    background: none; color: inherit; text-align: left; cursor: pointer;
+  }
+  .d-now:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  .d-art {
+    width: 44px; height: 44px; flex: 0 0 44px;
+    display: grid; place-items: center;
+    border-radius: 11px;
+    background: var(--accent-dim);
+    border: 1px solid var(--accent-line);
+    color: var(--accent);
+    font-size: 24px; line-height: 1;
+  }
+  .d-art.cta {
+    background: var(--accent);
+    border-color: transparent;
+    color: var(--on-accent);
+    font-size: 28px; font-weight: 600;
+  }
+  .d-meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .d-title {
+    font-size: 13px; font-weight: 650; letter-spacing: -0.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .d-sub {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .d-transport { display: flex; align-items: center; gap: 6px; }
+  .d-btn {
+    width: 34px; height: 34px; border-radius: 50%; border: 0;
+    display: grid; place-items: center;
+    background: transparent; color: var(--muted); cursor: pointer;
+    transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+  }
+  .d-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text);
+  }
+  .d-btn:active:not(:disabled) { transform: scale(0.94); }
+  .d-btn:disabled { opacity: 0.34; cursor: default; }
+  .d-btn svg { width: 17px; height: 17px; }
+  .d-play {
+    width: 42px; height: 42px;
+    background: var(--accent); color: var(--on-accent);
+  }
+  .d-play:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+  .d-play svg { width: 18px; height: 18px; }
+
+  .d-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+  .d-eval {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+    padding: 4px 8px; border-radius: 7px;
+    background: var(--inset); border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .d-count {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--muted);
+    white-space: nowrap;
+  }
+  .d-open {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--panel2); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer;
+  }
+  .d-open:hover { color: var(--text); border-color: var(--border2); }
+  .d-open svg { width: 16px; height: 16px; }
+
+  .d-progress {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: var(--border); pointer-events: none;
+  }
+  .d-progress-fill {
+    display: block; height: 100%; width: 0;
+    background: var(--accent); border-radius: 0 2px 2px 0;
+    transition: width 0.12s linear;
+  }
+  .d-seek {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    width: 100%; height: 12px; margin: 0; padding: 0;
+    opacity: 0; cursor: pointer; z-index: 2;
+  }
+  .d-seek:disabled { cursor: default; }
+
+  /* toolbar-top mode: the horizontal rail already eats vertical room and the
+     in-page transport sits right where the fixed bar would land -> keep the
+     classic layout and drop the player offsets */
+  body.toolbar-top .d-player { display: none !important; }
+  body.toolbar-top.d-has-player .app-shell { padding-bottom: 10px; }
+  body.toolbar-top.d-has-player .review-col { max-height: calc(100vh - 76px); }
+  body.toolbar-top.d-has-player .toast { bottom: 24px; }
+}
+
+@media (min-width: 981px) and (max-height: 919px) {
+  :root { --d-player-h: 54px; --d-player-b: 5px; }
+  .d-player { gap: 10px; padding: 0 10px 0 6px; border-radius: 16px; }
+  .d-art { width: 38px; height: 38px; flex-basis: 38px; border-radius: 9px; font-size: 20px; }
+  .d-art.cta { font-size: 24px; }
+  .d-title { font-size: 12.5px; }
+  .d-sub { font-size: 10px; }
+  .d-play { width: 34px; height: 34px; }
+  .d-play svg { width: 16px; height: 16px; }
+  .d-btn { width: 30px; height: 30px; }
+  .d-btn svg { width: 15px; height: 15px; }
+  .d-open { width: 30px; height: 30px; }
+  .d-open svg { width: 15px; height: 15px; }
+}
+
+/* short desktop windows: below 900px the in-page controls/player bar reach the
+   bottom strip, so the floating bar would cover them -> hide it and restore
+   the classic layout offsets (the phone dock <=980px is unaffected) */
+@media (min-width: 981px) and (max-height: 899px) {
+  .d-player { display: none !important; }
+  body.d-has-player .app-shell { padding-bottom: 10px; }
+  body.d-has-player .sidebar { height: calc(100vh - 20px); }
+  body.d-has-player .review-col { max-height: calc(100vh - 76px); }
+  body.d-has-player .toast { bottom: 24px; }
+}
+
