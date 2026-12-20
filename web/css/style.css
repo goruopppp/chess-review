@@ -464,8 +464,11 @@ html[data-ui-theme="light"] .board { box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
   display: inline-flex; align-items: center; justify-content: center;
 }
 .ph-icon svg { width: 19px; height: 19px; }
+.ph-title { min-width: 0; }
 .ph-title h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .ph-sub { font-size: 11.5px; color: var(--muted); }
+.ph-action { margin-left: auto; flex: 0 0 auto; white-space: nowrap; }
+.ph-action.stale { border-color: var(--accent-line); color: var(--accent); }
 
 /* accuracy summary */
 .accsum { padding: 10px 14px 4px; border-bottom: 1px solid var(--border); }
